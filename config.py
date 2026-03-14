@@ -7,7 +7,7 @@ from __future__ import annotations
 
 # ==================== LLM Configuration (Text LLM) ====================
 # Supports any API with OpenAI-compatible format, such as Alibaba Cloud Bailian, OpenAI, Claude, etc.
-LLM_BASE_URL = ""
+LLM_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 LLM_API_KEY = ""
 LLM_MODEL = "qwen-plus"  # Or other models like "gpt-4o", "qwen-max", etc.
 LLM_MAX_TOKENS = 4096    # Maximum generated tokens, adjust as needed
@@ -29,6 +29,16 @@ VIDEO_DURATION = 5  # Video duration (seconds)
 VIDEO_SHOT_TYPE = "multi"  # "multi" means multi-shot
 VIDEO_AUDIO = True  # Whether to generate audio
 VIDEO_WATERMARK = False  # Whether to add watermark
+
+# ==================== DashScope Configuration ====================
+# For web search, works in China without VPN
+# Get API Key from https://bailian.console.aliyun.com
+DASHSCOPE_API_KEY = ""
+DASHSCOPE_MODEL = "qwen-plus"  # Or "qwen-max" (stronger but more expensive)
+
+# Search configuration
+SEARCH_ENABLE_SOURCE = True  # Whether to return search sources
+SEARCH_FRESHNESS_DAYS = 7    # Content freshness (days)
 
 # ==================== Application Configuration ====================
 DEBUG = True

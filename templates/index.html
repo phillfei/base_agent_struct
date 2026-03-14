@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI新闻搜索系统</title>
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- DataTables CSS -->
+    <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px 0;
+        }
+        .main-container {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            padding: 30px;
+            margin: 20px auto;
+            max-width: 1400px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .header h1 {
+            color: #333;
+            font-weight: 700;
+        }
+        .stats-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        .stats-number {
+            font-size: 2rem;
+            font-weight: 700;
+        }
+        .table-container {
+            margin-top: 20px;
+        }
+        .btn-run {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            color: white;
+            padding: 12px 30px;
+            border-radius: 25px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        .btn-run:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+            color: white;
+        }
+        .progress-container {
+            display: none;
+            margin: 20px 0;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+        }
+        .company-badge {
+            display: inline-block;
+            background: #e9ecef;
+            padding: 2px 8px;
+            border-radius: 12px;
+            margin: 2px;
+            font-size: 0.85em;
+        }
+        .modal-body-scroll {
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+        .company-card {
+            border-left: 4px solid #667eea;
+            margin-bottom: 15px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 0 8px 8px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container main-container">
+        <!-- 头部 -->
+        <div class="header">
+            <h1><i class="fas fa-robot"></i> AI新闻搜索系统</h1>
+            <p class="text-muted">自动搜索AI科技新闻并分析参与公司信息</p>
+        </div>
+        
+        <!-- 统计卡片 -->
+        <div class="row" id="statsRow">
+            <div class="col-md-3">
+                <div class="stats-card text-center">
+                    <div class="stats-number" id="statEvents">0</div>
+                    <div>新闻事件</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stats-card text-center">
+                    <div class="stats-number" id="statCompanies">0</div>
+                    <div>公司总数</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stats-card text-center">
+                    <div class="stats-number" id="statSuccess">0</div>
+                    <div>搜索成功</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stats-card text-center">
+                    <div class="stats-number" id="statPending">0</div>
+                    <div>待搜索</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 控制按钮 -->
+        <div class="text-center mb-4">
+            <button class="btn btn-run" id="btnRunWorkflow" onclick="runWorkflow()">
+                <i class="fas fa-play"></i> 运行新搜索
+            </button>
+            <button class="btn btn-secondary ms-2" onclick="loadData()">
+                <i class="fas fa-sync"></i> 刷新数据
+            </button>
+        </div>
+        
+        <!-- 进度显示 -->
+        <div class="progress-container" id="progressContainer">
+            <h5><i class="fas fa-spinner fa-spin"></i> 正在执行...</h5>
+            <div class="progress mb-3">
+                <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                     id="progressBar" role="progressbar" style="width: 0%"></div>
+            </div>
+            <div id="progressMessage">准备开始...</div>
+            <div id="progressDetail" class="text-muted small mt-2"></div>
+        </div>
+        
+        <!-- 数据表格 -->
+        <div class="table-container">
+            <table class="table table-striped table-hover" id="dataTable">
+                <thead class="table-dark">
+                    <tr>
+                        <th>ID</th>
+                        <th>活动总结</th>
+                        <th>参与公司</th>
+                        <th>公司数量</th>
+                        <th>创建时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- 详情模态框 -->
+    <div class="modal fade" id="detailModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">事件详情</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body modal-body-scroll" id="modalBody">
+                    <!-- 动态内容 -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Scripts -->
+    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    
+    <script>
+        let dataTable = null;
+        let eventSource = null;
+        
+        // 初始化
+        $(document).ready(function() {
+            initTable();
+            loadStats();
+            loadData();
+        });
+        
+        // 初始化DataTable
+        function initTable() {
+            dataTable = $('#dataTable').DataTable({
+                language: {
+                    url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/zh.json'
+                },
+                pageLength: 10,
+                order: [[0, 'desc']],
+                columnDefs: [
+                    { targets: 1, width: '40%' },
+                    { targets: 5, orderable: false }
+                ]
+            });
+        }
+        
+        // 加载统计数据
+        async function loadStats() {
+            try {
+                const res = await fetch('/api/stats');
+                const data = await res.json();
+                if (data.success) {
+                    $('#statEvents').text(data.data.total_events);
+                    $('#statCompanies').text(data.data.total_companies);
+                    $('#statSuccess').text(data.data.success_companies);
+                    $('#statPending').text(data.data.pending_companies);
+                }
+            } catch (e) {
+                console.error('加载统计失败:', e);
+            }
+        }
+        
+        // 加载数据
+        async function loadData() {
+            try {
+                const res = await fetch('/api/events');
+                const data = await res.json();
+                
+                if (data.success) {
+                    dataTable.clear();
+                    
+                    data.data.forEach(event => {
+                        const companies = event.companies_involved ? event.companies_involved.split(',') : [];
+                        const companyBadges = companies.map(c => 
+                            `<span class="company-badge">${c.trim()}</span>`
+                        ).join('');
+                        
+                        dataTable.row.add([
+                            event.id,
+                            `<div style="max-width:400px;word-wrap:break-word;">${event.event_summary || '-'}</div>`,
+                            companyBadges || '-',
+                            companies.length,
+                            new Date(event.created_at).toLocaleString(),
+                            `<button class="btn btn-sm btn-primary" onclick="showDetail(${event.id})">
+                                <i class="fas fa-eye"></i> 详情
+                            </button>
+                            <button class="btn btn-sm btn-danger" onclick="deleteEvent(${event.id})">
+                                <i class="fas fa-trash"></i>
+                            </button>`
+                        ]);
+                    });
+                    
+                    dataTable.draw();
+                    loadStats();
+                }
+            } catch (e) {
+                console.error('加载数据失败:', e);
+                alert('加载数据失败，请重试');
+            }
+        }
+        
+        // 运行工作流
+        async function runWorkflow() {
+            if (!confirm('确定要开始新的搜索吗？这将消耗API额度。')) return;
+            
+            const apiKey = prompt('请输入OpenAI API Key (或留空使用环境变量):');
+            
+            try {
+                $('#btnRunWorkflow').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> 启动中...');
+                $('#progressContainer').show();
+                
+                const res = await fetch('/api/workflow/run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({api_key: apiKey})
+                });
+                
+                const data = await res.json();
+                
+                if (data.success) {
+                    // 连接SSE
+                    connectSSE();
+                } else {
+                    alert(data.error || '启动失败');
+                    $('#btnRunWorkflow').prop('disabled', false).html('<i class="fas fa-play"></i> 运行新搜索');
+                    $('#progressContainer').hide();
+                }
+            } catch (e) {
+                console.error('启动工作流失败:', e);
+                alert('启动失败: ' + e.message);
+                $('#btnRunWorkflow').prop('disabled', false).html('<i class="fas fa-play"></i> 运行新搜索');
+                $('#progressContainer').hide();
+            }
+        }
+        
+        // 连接SSE
+        function connectSSE() {
+            if (eventSource) eventSource.close();
+            
+            eventSource = new EventSource('/api/workflow/stream');
+            
+            eventSource.onmessage = function(e) {
+                const data = JSON.parse(e.data);
+                updateProgress(data);
+                
+                if (!data.running && data.result) {
+                    // 完成
+                    eventSource.close();
+                    $('#btnRunWorkflow').prop('disabled', false).html('<i class="fas fa-play"></i> 运行新搜索');
+                    $('#progressMessage').html('<span class="text-success"><i class="fas fa-check"></i> 搜索完成！</span>');
+                    loadData();
+                }
+            };
+            
+            eventSource.onerror = function(e) {
+                console.error('SSE错误:', e);
+                eventSource.close();
+            };
+        }
+        
+        // 更新进度
+        function updateProgress(data) {
+            if (data.progress) {
+                const p = data.progress;
+                const percent = p.total_steps > 0 ? (p.current_step / p.total_steps * 100) : 0;
+                
+                $('#progressBar').css('width', percent + '%');
+                $('#progressMessage').text(p.message || '处理中...');
+                
+                if (p.data && p.data.company_name) {
+                    $('#progressDetail').text(`当前: ${p.data.company_name}`);
+                }
+            }
+            
+            if (data.error) {
+                $('#progressMessage').html(`<span class="text-danger"><i class="fas fa-exclamation-triangle"></i> 错误: ${data.error}</span>`);
+                $('#btnRunWorkflow').prop('disabled', false).html('<i class="fas fa-play"></i> 运行新搜索');
+            }
+        }
+        
+        // 显示详情
+        async function showDetail(eventId) {
+            try {
+                const res = await fetch(`/api/events/${eventId}`);
+                const data = await res.json();
+                
+                if (data.success) {
+                    const event = data.data;
+                    let html = `
+                        <h6 class="text-muted">活动总结</h6>
+                        <p>${event.event_summary || '-'}</p>
+                        
+                        <h6 class="text-muted mt-4">参与公司详情</h6>
+                    `;
+                    
+                    if (event.companies && event.companies.length > 0) {
+                        event.companies.forEach(company => {
+                            const statusIcon = company.search_status === 'success' ? 
+                                '<i class="fas fa-check-circle text-success"></i>' : 
+                                '<i class="fas fa-clock text-warning"></i>';
+                            
+                            html += `
+                                <div class="company-card">
+                                    <h6>${statusIcon} ${company.company_name}</h6>
+                                    <div class="row mt-2">
+                                        <div class="col-md-6">
+                                            <small class="text-muted">创始人背景</small>
+                                            <p>${company.founder_background || '暂无信息'}</p>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <small class="text-muted">融资方</small>
+                                            <p>${company.investors || '暂无信息'}</p>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <small class="text-muted">公司业务</small>
+                                        <p>${company.company_business || '暂无信息'}</p>
+                                    </div>
+                                </div>
+                            `;
+                        });
+                    } else {
+                        html += '<p class="text-muted">暂无公司信息</p>';
+                    }
+                    
+                    $('#modalBody').html(html);
+                    $('#detailModal').modal('show');
+                }
+            } catch (e) {
+                console.error('加载详情失败:', e);
+                alert('加载详情失败');
+            }
+        }
+        
+        // 删除事件
+        async function deleteEvent(eventId) {
+            if (!confirm('确定要删除这个事件吗？')) return;
+            
+            try {
+                const res = await fetch(`/api/events/${eventId}`, {method: 'DELETE'});
+                const data = await res.json();
+                
+                if (data.success) {
+                    loadData();
+                } else {
+                    alert(data.error || '删除失败');
+                }
+            } catch (e) {
+                console.error('删除失败:', e);
+                alert('删除失败');
+            }
+        }
+    </script>
+</body>
+</html>
