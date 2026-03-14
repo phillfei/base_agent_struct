@@ -8,14 +8,14 @@ from __future__ import annotations
 # ==================== LLM Configuration (Text LLM) ====================
 # Supports any API with OpenAI-compatible format, such as Alibaba Cloud Bailian, OpenAI, Claude, etc.
 LLM_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-LLM_API_KEY = "sk-1d77582efa8e4f0b938e97f751ad9b73"
+LLM_API_KEY = ""
 LLM_MODEL = "qwen-plus"  # Or other models like "gpt-4o", "qwen-max", etc.
 LLM_MAX_TOKENS = 4096    # Maximum generated tokens, adjust as needed
 
 # ==================== VLLM Configuration (Vision/Multimodal LLM) ====================
 # Used for image generation, image understanding, video generation and other multimodal tasks
 VLLM_BASE_URL = "https://dashscope.aliyuncs.com/api/v1"
-VLLM_API_KEY = "sk-1d77582efa8e4f0b938e97f751ad9b73"
+VLLM_API_KEY = ""
 
 # Image generation model
 VLLM_IMAGE_MODEL = "qwen-image-2.0-pro"  # Or "qwen-image-edit-max", etc.
