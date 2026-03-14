@@ -31,6 +31,7 @@
 
 ### 🎨 全模态支持
 - ✅ 文本 LLM（OpenAI/Claude/通义千问等）
+- ✅ **网络搜索** - 实时信息检索
 - ✅ 图像生成与理解
 - ✅ 视频生成（万相等）
 - ✅ 多 Agent 协调工作流
@@ -48,6 +49,8 @@
 ```bash
 pip install -r requirements.txt
 ```
+
+### 基础 Agent
 
 ```python
 from pydantic import BaseModel, Field
@@ -82,6 +85,55 @@ result = agent.run("分析这份数据: ...")
 print(result.summary)
 ```
 
+### 网络搜索 Agent
+
+#### 方式 1：OpenAI Web Search（国际版）
+
+```python
+from agents.web_search_agent import WebSearchAgent, web_search
+
+# 使用 WebSearchAgent 类
+agent = WebSearchAgent()
+result = agent.run("人工智能最新进展是什么？")
+print(result.answer)
+
+# 使用便捷函数
+answer = web_search("北京今天天气")
+print(answer)
+```
+
+#### 方式 2：DashScope Web Search（国内版，无需 VPN）
+
+```python
+from agents.dashscope_search_agent import DashScopeSearchAgent, dashscope_search
+
+# 使用 DashScopeSearchAgent 类（带结构化输出）
+agent = DashScopeSearchAgent(api_key="你的-dashscope-key")
+result = agent.run("中国最新科技新闻")
+print(result.answer)
+for item in result.search_results:
+    print(f"- {item.title}: {item.url}")
+
+# 使用便捷函数
+answer = dashscope_search("北京今天天气", api_key="你的-dashscope-key")
+print(answer)
+```
+
+### 工作流编排
+
+```python
+from workflow import SimpleWorkflow
+from agents.base import BaseAgent
+
+# 创建工作流
+workflow = SimpleWorkflow(name="我的流水线")
+workflow.add_step(分析Agent, inputs={"text": "input"})
+workflow.add_step(写作Agent, inputs={"data": "results.分析Agent.result"})
+
+# 执行
+context = workflow.run(input="Hello World")
+```
+
 ---
 
 ## 🏗️ 项目结构
@@ -94,6 +146,7 @@ base_agent/
 ├── workflow.py            # 工作流编排引擎
 ├── agents/
 │   ├── base.py            # Agent 基类
+│   ├── web_search_agent.py # 网络搜索 Agent
 │   └── __init__.py
 ├── example.py             # 使用示例
 └── test_planning_to_image.py  # 图像生成示例
@@ -113,6 +166,10 @@ base_agent/
 ## 🔥 立即体验
 
 ```bash
+# 运行基础示例
+python example.py
+
+# 运行图像生成示例
 python test_planning_to_image.py
 ```
 
@@ -127,9 +184,23 @@ python test_planning_to_image.py
 
 ## 📚 文档
 
-- [API 文档](docs/api.md)（即将推出）
-- [示例集](examples/)（即将推出）
-- [最佳实践](docs/best_practices.md)（即将推出）
+### 内置 Agent
+
+| Agent | 说明 |
+|-------|------|
+| `BaseAgent` | 所有 Agent 的基类 |
+| `WebSearchAgent` | 使用 OpenAI 搜索工具的网络搜索 Agent（国际版） |
+| `SimpleWebSearchAgent` | 简化版网络搜索 Agent |
+| `DashScopeSearchAgent` | 使用阿里云 DashScope 的网络搜索 Agent（国内版，无需 VPN） |
+| `SimpleDashScopeSearchAgent` | 简化版 DashScope 搜索 Agent |
+
+### 工作流引擎
+
+| 组件 | 说明 |
+|------|------|
+| `WorkflowEngine` | 自定义工作流的基类 |
+| `SimpleWorkflow` | 快速线性工作流构建器 |
+| `run_two_agent_workflow()` | 双 Agent 协调辅助函数 |
 
 ---
 

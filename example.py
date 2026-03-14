@@ -20,9 +20,15 @@ from pydantic import BaseModel, Field
 from typing import List
 
 import config
-from schemas import AgentConfig
+from schemas import AgentConfig, WorkflowDefinition, WorkflowStep
 from agents.base import BaseAgent
-from workflow import WorkflowEngine, WorkflowDefinition, WorkflowStep, SimpleWorkflow
+from agents.web_search_agent import WebSearchAgent, web_search
+from agents.dashscope_search_agent import (
+    DashScopeSearchAgent, 
+    dashscope_search,
+    dashscope_search_with_sources,
+)
+from workflow import WorkflowEngine, SimpleWorkflow, run_two_agent_workflow
 
 
 # ==================== Define Output Schema ====================
@@ -53,6 +59,8 @@ class TextAnalysisAgent(BaseAgent[TextAnalysisOutput]):
             goal="Deeply analyze text content and extract key information",
             backstory="You are a professional text analyst, skilled at extracting valuable information from text",
             temperature=0.3,
+            use_json_mode=True,
+            json_schema=TextAnalysisOutput,
         ))
     
     def run(self, text: str) -> TextAnalysisOutput:
@@ -69,7 +77,7 @@ class TextAnalysisAgent(BaseAgent[TextAnalysisOutput]):
         
         user_content = f"Please analyze the following text:\n\n{text}\n\nPlease provide summary, keywords and sentiment."
         
-        result = self._call_structured(
+        result = self._call_llm_with_schema(
             schema=TextAnalysisOutput,
             system_prompt=system_prompt,
             user_content=user_content,
@@ -92,6 +100,8 @@ class ContentGenerationAgent(BaseAgent[ContentGenerationOutput]):
             goal="Create high-quality content",
             backstory="You are a senior content creator, skilled at creating engaging content based on key points",
             temperature=0.7,
+            use_json_mode=True,
+            json_schema=ContentGenerationOutput,
         ))
     
     def run(
@@ -123,7 +133,7 @@ Sentiment: {sentiment}
 
 Please create an attractive title and content, and provide improvement suggestions."""
         
-        result = self._call_structured(
+        result = self._call_llm_with_schema(
             schema=ContentGenerationOutput,
             system_prompt=system_prompt,
             user_content=user_content,
@@ -139,6 +149,12 @@ Please create an attractive title and content, and provide improvement suggestio
 class ReviewAgent(BaseAgent[BaseModel]):
     """Review Agent - reviews generated content"""
     
+    class ReviewOutput(BaseModel):
+        passed: bool = Field(description="Whether review passed")
+        score: int = Field(description="Quality score 1-100")
+        feedback: str = Field(description="Review feedback")
+        improvements: List[str] = Field(description="Areas needing improvement")
+    
     def __init__(self):
         super().__init__(AgentConfig(
             name="content_reviewer",
@@ -146,13 +162,9 @@ class ReviewAgent(BaseAgent[BaseModel]):
             goal="Ensure content quality and compliance",
             backstory="You are a strict content reviewer who carefully checks every detail",
             temperature=0.2,
+            use_json_mode=True,
+            json_schema=self.ReviewOutput,
         ))
-    
-    class ReviewOutput(BaseModel):
-        passed: bool = Field(description="Whether review passed")
-        score: int = Field(description="Quality score 1-100")
-        feedback: str = Field(description="Review feedback")
-        improvements: List[str] = Field(description="Areas needing improvement")
     
     def run(self, title: str, content: str) -> ReviewOutput:
         """Review content"""
@@ -167,7 +179,7 @@ Content:
 
 Please evaluate quality, compliance, and provide score and improvement suggestions."""
         
-        result = self._call_structured(
+        result = self._call_llm_with_schema(
             schema=self.ReviewOutput,
             system_prompt=system_prompt,
             user_content=user_content,
@@ -270,131 +282,195 @@ def example_simple_workflow():
     return context
 
 
-# ==================== Example 3: Use Full WorkflowDefinition ====================
+# ==================== Example 3: Use WebSearchAgent ====================
 
-def example_full_workflow():
-    """Example: Use complete WorkflowDefinition to define workflow"""
+def example_web_search():
+    """Example: Use WebSearchAgent for web search"""
     print("\n" + "=" * 60)
-    print("Example 3: Use complete WorkflowDefinition")
+    print("Example 3: Web Search Agent")
     print("=" * 60)
     
-    # Define workflow
-    workflow_def = WorkflowDefinition(
-        name="Complete Content Production Pipeline",
-        description="Analysis -> Generation -> Review",
-        steps=[
-            WorkflowStep(
-                name="analyze",
-                agent_class=TextAnalysisAgent,
-                inputs_mapping={"text": "input_text"},
-                outputs_mapping={"result": "analysis_result"},
-            ),
-            WorkflowStep(
-                name="generate",
-                agent_class=ContentGenerationAgent,
-                inputs_mapping={
-                    "summary": "analysis_result.summary",
-                    "keywords": "analysis_result.keywords",
-                    "sentiment": "analysis_result.sentiment",
-                },
-                outputs_mapping={"result": "generated_content"},
-            ),
-            WorkflowStep(
-                name="review",
-                agent_class=ReviewAgent,
-                inputs_mapping={
-                    "title": "generated_content.title",
-                    "content": "generated_content.content",
-                },
-                outputs_mapping={"result": "review_result"},
-            ),
-        ],
-        on_error="stop",
+    # Method 1: Use WebSearchAgent class directly
+    print("\n--- Method 1: WebSearchAgent Class ---")
+    agent = WebSearchAgent(
+        model=config.WEB_SEARCH_MODEL,
+        api_key=config.LLM_API_KEY,
+        base_url=config.LLM_BASE_URL,
     )
     
-    # Create engine and execute
-    engine = WorkflowEngine(workflow_def, use_crewai=False)
+    query = "What are the latest developments in artificial intelligence?"
+    print(f"\nSearch query: {query}")
+    print("Searching...")
     
-    input_text = """
-    Digital transformation has become an inevitable trend for enterprise development. Cloud computing, big data, artificial intelligence and other technologies
-    are reshaping business models. Successful digital transformation requires coordinated advancement of strategic planning, technology investment and organizational change.
-    """
+    result = agent.run(query)
     
-    print(f"\nInput text: {input_text[:100]}...")
-    print("\nExecuting workflow (Analysis -> Generation -> Review)...")
+    print(f"\n🔍 Search result:")
+    print(f"   Answer: {result.answer[:300]}...")
+    print(f"\n   Sources:")
+    for item in result.search_results[:3]:
+        print(f"   - {item.title}: {item.url}")
     
-    context = engine.run(input_text=input_text)
+    # Method 2: Use simple search function
+    print("\n--- Method 2: Simple Search Function ---")
+    simple_query = "Weather in Beijing today"
+    print(f"\nSearch query: {simple_query}")
     
-    # Output results
-    review_ctx = context.get_agent_result("review")
-    if review_ctx and review_ctx.status.value == "success":
-        result = review_ctx.outputs.get("result")
-        if result:
-            print(f"\n✅ Review result:")
-            print(f"   Passed: {result.passed}")
-            print(f"   Score: {result.score}/100")
-            print(f"   Feedback: {result.feedback}")
-            if result.improvements:
-                print(f"   Improvements: {', '.join(result.improvements[:3])}")
+    answer = web_search(
+        query=simple_query,
+        api_key=config.LLM_API_KEY,
+        base_url=config.LLM_BASE_URL,
+    )
+    print(f"   Answer: {answer[:200]}...")
     
-    return context
+    return result
 
 
-# ==================== Example 4: Use Conditional Execution ====================
+# ==================== Example 4: Use DashScopeSearchAgent (China-friendly) ====================
 
-def example_conditional_workflow():
-    """Example: Use conditional execution"""
+def example_dashscope_search():
+    """Example: Use DashScopeSearchAgent for web search (works in China, no VPN needed)"""
     print("\n" + "=" * 60)
-    print("Example 4: Conditional workflow")
+    print("Example 4: DashScope Web Search Agent (China-friendly)")
     print("=" * 60)
     
-    # Define condition: only generate content when sentiment is positive
-    def should_generate(ctx):
-        analyze_ctx = ctx.get_agent_result("analyze")
-        if analyze_ctx and analyze_ctx.outputs:
-            result = analyze_ctx.outputs.get("result")
-            if result:
-                return result.sentiment == "positive"
-        return False
+    # Check if DashScope API key is configured
+    if not config.DASHSCOPE_API_KEY:
+        print("\n⚠️  DASHSCOPE_API_KEY not configured in config.py")
+        print("   Get your API key from: https://bailian.console.aliyun.com")
+        print("   This example will be skipped.\n")
+        return None
     
-    workflow_def = WorkflowDefinition(
-        name="Conditional workflow",
-        steps=[
-            WorkflowStep(
-                name="analyze",
-                agent_class=TextAnalysisAgent,
-                inputs_mapping={"text": "input_text"},
-            ),
-            WorkflowStep(
-                name="generate",
-                agent_class=ContentGenerationAgent,
-                inputs_mapping={
-                    "summary": "results.analyze.result.summary",
-                    "keywords": "results.analyze.result.keywords",
-                    "sentiment": "results.analyze.result.sentiment",
-                },
-                condition=should_generate,  # Conditional execution
-            ),
-        ],
+    # Method 1: Use DashScopeSearchAgent class directly
+    print("\n--- Method 1: DashScopeSearchAgent Class ---")
+    agent = DashScopeSearchAgent(
+        api_key=config.DASHSCOPE_API_KEY,
+        model=config.DASHSCOPE_MODEL,
+        freshness_days=config.SEARCH_FRESHNESS_DAYS,
     )
     
-    engine = WorkflowEngine(workflow_def)
+    query = "中国最新的人工智能发展趋势"
+    print(f"\nSearch query: {query}")
+    print("Searching using DashScope (with web search enabled)...")
     
-    # Positive sentiment text
-    positive_text = """
-    The power of technological innovation is amazing! New medical technologies are saving countless lives,
-    clean energy is making the earth more beautiful, and artificial intelligence is helping people work more efficiently.
-    The future is full of infinite possibilities!
+    result = agent.run(query)
+    
+    print(f"\n🔍 Search result:")
+    print(f"   Answer: {result.answer[:300]}...")
+    if result.search_results:
+        print(f"\n   Sources:")
+        for item in result.search_results[:3]:
+            print(f"   - {item.title}: {item.url}")
+    
+    # Method 2: Use simple search function
+    print("\n--- Method 2: Simple Search Function ---")
+    simple_query = "今天北京天气怎么样"
+    print(f"\nSearch query: {simple_query}")
+    
+    answer = dashscope_search(
+        query=simple_query,
+        api_key=config.DASHSCOPE_API_KEY,
+        model=config.DASHSCOPE_MODEL,
+    )
+    print(f"   Answer: {answer[:200]}...")
+    
+    return result
+
+
+# ==================== Example 5: Search + Analysis Workflow ====================
+
+def example_search_analysis_workflow():
+    """Example: Web search + Content analysis workflow"""
+    print("\n" + "=" * 60)
+    print("Example 4: Search + Analysis Workflow")
+    print("=" * 60)
+    
+    # Define a workflow that searches for info then analyzes it
+    class SearchAndAnalyzeWorkflow(WorkflowEngine):
+        def __init__(self):
+            super().__init__("search_analyze_workflow")
+        
+        def run(self, query: str) -> dict:
+            # Step 1: Search for information
+            print(f"\n[Step 1] Searching for: {query}")
+            search_agent = WebSearchAgent(
+                model=config.WEB_SEARCH_MODEL,
+                api_key=config.LLM_API_KEY,
+                base_url=config.LLM_BASE_URL,
+            )
+            search_result = search_agent.run(query)
+            
+            # Step 2: Analyze the search result
+            print(f"\n[Step 2] Analyzing search result...")
+            analysis_agent = TextAnalysisAgent()
+            analysis_result = analysis_agent.run(text=search_result.answer)
+            
+            return {
+                "search_answer": search_result.answer,
+                "analysis": analysis_result,
+            }
+    
+    # Execute workflow
+    workflow = SearchAndAnalyzeWorkflow()
+    query = "Latest trends in renewable energy 2025"
+    
+    print(f"\nWorkflow query: {query}")
+    result = workflow.run(query=query)
+    
+    print(f"\n📊 Final Results:")
+    print(f"   Search Summary: {result['analysis'].summary}")
+    print(f"   Keywords: {', '.join(result['analysis'].keywords)}")
+    print(f"   Sentiment: {result['analysis'].sentiment}")
+    
+    return result
+
+
+# ==================== Example 5: Use Two-Agent Workflow ====================
+
+def example_two_agent_workflow():
+    """Example: Use run_two_agent_workflow helper"""
+    print("\n" + "=" * 60)
+    print("Example 5: Two-Agent Coordination Workflow")
+    print("=" * 60)
+    
+    # Create agents
+    analyzer = TextAnalysisAgent()
+    reviewer = ReviewAgent()
+    
+    # Input for analyzer
+    text = """
+    The rapid advancement of renewable energy technology is transforming the global energy landscape.
+    Solar and wind power are becoming increasingly cost-competitive with fossil fuels.
+    This shift is crucial for addressing climate change and achieving sustainable development goals.
     """
     
-    print("\nPositive sentiment text:")
-    context = engine.run(input_text=positive_text)
+    print(f"\nInput text: {text[:100]}...")
+    print("\nExecuting Two-Agent workflow (Analyze -> Review)...")
     
-    generate_ctx = context.get_agent_result("generate")
-    if generate_ctx:
-        print(f"Generation step status: {generate_ctx.status.value}")
+    # Run two-agent workflow
+    ctx1, ctx2 = run_two_agent_workflow(
+        agent1=analyzer,
+        agent2=reviewer,
+        agent1_input={"text": text},
+        agent2_input_mapping=lambda ctx: {
+            "title": f"Analysis of renewable energy ({ctx.outputs.get('result', {}).sentiment})",
+            "content": ctx.outputs.get('result', {}).summary,
+        },
+    )
     
-    return context
+    # Check results
+    if ctx1 and ctx1.status.value == "success":
+        result = ctx1.outputs.get("result")
+        print(f"\n📊 Analysis result:")
+        print(f"   Summary: {result.summary}")
+        print(f"   Sentiment: {result.sentiment}")
+    
+    if ctx2 and ctx2.status.value == "success":
+        result = ctx2.outputs.get("result")
+        print(f"\n✅ Review result:")
+        print(f"   Passed: {result.passed}")
+        print(f"   Score: {result.score}/100")
+    
+    return ctx1, ctx2
 
 
 # ==================== Main Function ====================
@@ -406,17 +482,22 @@ def main():
     print("=" * 60)
     
     # Check configuration
-    if config.LLM_API_KEY == "your-llm-api-key-here":
+    if not config.LLM_API_KEY or config.LLM_API_KEY == "your-llm-api-key-here":
         print("\n⚠️ Warning: Please configure LLM_API_KEY in config.py")
         print("   Currently using example mode, real API will not be called\n")
+        print("   To run examples, set your API key in config.py:")
+        print(f"   - LLM_API_KEY: Your OpenAI/Alibaba Cloud API key")
+        print(f"   - LLM_BASE_URL: API base URL (if using Alibaba Cloud)")
         return 1
     
     try:
         # Run examples
         example_direct_agent()
         example_simple_workflow()
-        example_full_workflow()
-        example_conditional_workflow()
+        example_web_search()
+        example_dashscope_search()
+        example_search_analysis_workflow()
+        example_two_agent_workflow()
         
         print("\n" + "=" * 60)
         print("✅ All examples executed successfully!")

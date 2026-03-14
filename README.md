@@ -31,6 +31,7 @@ Powered by **CrewAI** and **LangChain** dual engines, Base Agent redefines the a
 
 ### 🎨 Omni-Modal Support
 - ✅ Text LLM (OpenAI/Claude/Qwen/etc.)
+- ✅ **Web Search** - Real-time information retrieval
 - ✅ Image generation & understanding
 - ✅ Video generation (Wanx, etc.)
 - ✅ Multi-agent orchestration workflows
@@ -48,6 +49,8 @@ Powered by **CrewAI** and **LangChain** dual engines, Base Agent redefines the a
 ```bash
 pip install -r requirements.txt
 ```
+
+### Basic Agent
 
 ```python
 from pydantic import BaseModel, Field
@@ -82,6 +85,55 @@ result = agent.run("Analyze this dataset: ...")
 print(result.summary)
 ```
 
+### Web Search Agent
+
+#### Option 1: OpenAI Web Search (Global)
+
+```python
+from agents.web_search_agent import WebSearchAgent, web_search
+
+# Method 1: Use WebSearchAgent class
+agent = WebSearchAgent()
+result = agent.run("What are the latest developments in AI?")
+print(result.answer)
+
+# Method 2: Use simple function
+answer = web_search("Weather in Beijing today")
+print(answer)
+```
+
+#### Option 2: DashScope Web Search (China-friendly)
+
+```python
+from agents.dashscope_search_agent import DashScopeSearchAgent, dashscope_search
+
+# Method 1: Use DashScopeSearchAgent class (with structured output)
+agent = DashScopeSearchAgent(api_key="your-dashscope-key")
+result = agent.run("中国最新科技新闻")
+print(result.answer)
+for item in result.search_results:
+    print(f"- {item.title}: {item.url}")
+
+# Method 2: Use simple function
+answer = dashscope_search("北京今天天气", api_key="your-dashscope-key")
+print(answer)
+```
+
+### Workflow Orchestration
+
+```python
+from workflow import SimpleWorkflow
+from agents.base import BaseAgent
+
+# Create workflow
+workflow = SimpleWorkflow(name="My Pipeline")
+workflow.add_step(AnalyzerAgent, inputs={"text": "input"})
+workflow.add_step(WriterAgent, inputs={"data": "results.AnalyzerAgent.result"})
+
+# Execute
+context = workflow.run(input="Hello World")
+```
+
 ---
 
 ## 🏗️ Project Structure
@@ -94,6 +146,7 @@ base_agent/
 ├── workflow.py            # Workflow orchestration engine
 ├── agents/
 │   ├── base.py            # Agent base class
+│   ├── web_search_agent.py # Web search agent
 │   └── __init__.py
 ├── example.py             # Usage examples
 └── test_planning_to_image.py  # Image generation demo
@@ -113,6 +166,10 @@ base_agent/
 ## 🔥 Live Demo
 
 ```bash
+# Run basic examples
+python example.py
+
+# Run image generation demo
 python test_planning_to_image.py
 ```
 
@@ -127,9 +184,23 @@ User Request → Planner Agent (LLM) → Optimized Prompt → Image Generator (V
 
 ## 📚 Documentation
 
-- [API Reference](docs/api.md) (Coming soon)
-- [Examples](examples/) (Coming soon)
-- [Best Practices](docs/best_practices.md) (Coming soon)
+### Built-in Agents
+
+| Agent | Description |
+|-------|-------------|
+| `BaseAgent` | Base class for all agents |
+| `WebSearchAgent` | Web search using OpenAI's search tool |
+| `SimpleWebSearchAgent` | Simplified web search agent |
+| `DashScopeSearchAgent` | Web search using Alibaba Cloud DashScope (China-friendly) |
+| `SimpleDashScopeSearchAgent` | Simplified DashScope search agent |
+
+### Workflow Engine
+
+| Component | Description |
+|-----------|-------------|
+| `WorkflowEngine` | Base class for custom workflows |
+| `SimpleWorkflow` | Quick linear workflow builder |
+| `run_two_agent_workflow()` | Helper for two-agent coordination |
 
 ---
 
